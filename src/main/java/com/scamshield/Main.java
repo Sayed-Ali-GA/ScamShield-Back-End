@@ -1,19 +1,15 @@
-
 package com.scamshield;
 
-import com.scamshield.service.GoogleSafeBrowsingService;
+import com.scamshield.scanner.EmailScanner;
 
 public class Main {
 
     public static void main(String[] args) {
 
-        GoogleSafeBrowsingService safeBrowsing =
-                new GoogleSafeBrowsingService();
+        EmailScanner scanner = new EmailScanner();
 
-        String testUrl =
-                "https://testsafebrowsing.appspot.com/s/phishing.html";
+    System.out.println(scanner.testEmail("src/main/resources/emails/test.eml"));
 
-        System.out.println("\n6. Google Safe Browsing:");
-        System.out.println(safeBrowsing.checkUrl(testUrl));
+System.out.println(scanner.testEmailUrls());
     }
 }
