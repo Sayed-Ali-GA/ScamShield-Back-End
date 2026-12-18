@@ -1,8 +1,8 @@
 /home/sayed_ali/ahlia/projects/ScamShield/ScamShield-Back-End/src/main/java/com/scamshield/Main.java
 /home/sayed_ali/ahlia/projects/ScamShield/ScamShield-Back-End/src/main/java/com/scamshield/controller/ ScannerController.java
 /home/sayed_ali/ahlia/projects/ScamShield/ScamShield-Back-End/src/main/java/com/scamshield/model/RiskAnalyzer.java
-/home/sayed_ali/ahlia/projects/ScamShield/ScamShield-Back-End/src/main/java/com/scamshield/scanner/ EmailScanner.java
 /home/sayed_ali/ahlia/projects/ScamShield/ScamShield-Back-End/src/main/java/com/scamshield/scanner/ Scanner.java
+/home/sayed_ali/ahlia/projects/ScamShield/ScamShield-Back-End/src/main/java/com/scamshield/scanner/EmailScanner.java
 /home/sayed_ali/ahlia/projects/ScamShield/ScamShield-Back-End/src/main/java/com/scamshield/scanner/SMSScanner.java
 /home/sayed_ali/ahlia/projects/ScamShield/ScamShield-Back-End/src/main/java/com/scamshield/scanner/URLScanner.java
 /home/sayed_ali/ahlia/projects/ScamShield/ScamShield-Back-End/src/main/java/com/scamshield/service/DomainChecker.java
