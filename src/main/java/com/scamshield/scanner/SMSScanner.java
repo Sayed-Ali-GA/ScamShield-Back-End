@@ -5,11 +5,10 @@ package com.scamshield.scanner;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// Import the classes needed for our scanning architecture.
-import com.scamshield.model.ScanFinding;
 import com.scamshield.model.FindingSeverity;
 import com.scamshield.model.RiskAnalyzer;
 import com.scamshield.model.RiskAssessment;
+import com.scamshield.model.ScanFinding;
 import com.scamshield.service.ScanResult;
 
 public class SMSScanner {
@@ -20,9 +19,20 @@ public class SMSScanner {
     // Reuse the central risk analyzer.
     private final RiskAnalyzer riskAnalyzer = new RiskAnalyzer();
 
+    // AI scanner that analyzes the wording of the message (shared instance).
+    private final AIScanner aiScanner;
+
+    public SMSScanner() {
+        this(new AIScanner());
+    }
+
+    public SMSScanner(AIScanner aiScanner) {
+        this.aiScanner = aiScanner;
+    }
+
     // Pattern used to find HTTP and HTTPS links inside text.
     private final Pattern urlPattern =
-            Pattern.compile("(https?://[^\\s<>\"']+)");
+        Pattern.compile("(?i)\\b(?:https?://)?(?:www\\.)?[a-z0-9-]+(?:\\.[a-z0-9-]+)+(?:/[^\\s<>\"']*)?");
 
     // Main method: receives an SMS and returns its complete scan result.
     public ScanResult scanSMS(String message) {
@@ -53,7 +63,11 @@ public class SMSScanner {
             String url = matcher.group();
 
             // Remove common punctuation that may follow a link in a message.
-            url = url.replaceAll("[.,!?;:]+$", "");
+           url = url.replaceAll("[،؟؛.,!?;:]+$", "");
+
+           if (!url.matches("(?i)^https?://.*")) {
+                url = "https://" + url;
+            }
 
             // Count this discovered URL.
             urlCount++;
@@ -120,6 +134,12 @@ public class SMSScanner {
                     FindingSeverity.INFORMATIONAL,
                     "SMSScanner"
             ));
+        }
+
+        // Ask the AI to analyze the wording of the SMS.
+        // If the AI is unavailable, this returns an empty list and the scan continues.
+        for (ScanFinding aiFinding : aiScanner.analyze(message)) {
+            result.addFinding(aiFinding);
         }
 
         // Analyze all findings collected during the scan.

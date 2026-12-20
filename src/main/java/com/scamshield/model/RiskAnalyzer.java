@@ -1,15 +1,23 @@
-
 package com.scamshield.model;
 
 // Allows us to work with a collection of findings.
-import java.util.List;
-
-// Used to count how many findings belong to each severity.
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 // Analyzes findings and produces an overall risk assessment.
 public class RiskAnalyzer {
+
+    // The AI alone can reach HIGH, but never CRITICAL (it needs support from other checks).
+    private static final int MAX_AI_POINTS = 60;
+
+    // Many weak signals (e.g. several unknown domains) must not add up to a high risk.
+    private static final int MAX_LOW_POINTS = 15;
+
+    // A confirmed threat (e.g. Google Safe Browsing) guarantees at least this score.
+    private static final int CONFIRMED_THREAT_SCORE = 80;
+
+    private static final String AI_SOURCE = "AIScanner";
 
     // Assigns a point value to each finding severity.
     // Keeping these values here makes the scoring system easy to adjust.
@@ -53,8 +61,15 @@ public class RiskAnalyzer {
         Map<FindingSeverity, Integer> severityCounts =
                 new EnumMap<>(FindingSeverity.class);
 
-        // Start the score at zero.
+        // Points from rule-based checks (everything except AI and LOW findings).
         int score = 0;
+
+        // Points are collected separately so each group can be capped.
+        int aiPoints = 0;
+        int lowPoints = 0;
+
+        // True when a non-AI scanner reported a CRITICAL finding.
+        boolean confirmedThreat = false;
 
         // Examine every finding in the list.
         for (ScanFinding finding : findings) {
@@ -64,14 +79,37 @@ public class RiskAnalyzer {
                 continue;
             }
 
-            // Get the severity of the current finding.
             FindingSeverity severity = finding.getSeverity();
-
-            // Add the appropriate points to the total score.
-            score += getPoints(severity);
+            int points = getPoints(severity);
 
             // Count how many findings have this severity.
             severityCounts.merge(severity, 1, Integer::sum);
+
+            // AI findings are capped as a group.
+            if (AI_SOURCE.equals(finding.getSource())) {
+                aiPoints += points;
+                continue;
+            }
+
+            // Weak signals are capped as a group.
+            if (severity == FindingSeverity.LOW) {
+                lowPoints += points;
+                continue;
+            }
+
+            // A CRITICAL finding from a rule-based scanner is considered confirmed.
+            if (severity == FindingSeverity.CRITICAL) {
+                confirmedThreat = true;
+            }
+
+            score += points;
+        }
+
+        score += Math.min(aiPoints, MAX_AI_POINTS);
+        score += Math.min(lowPoints, MAX_LOW_POINTS);
+
+        if (confirmedThreat) {
+            score = Math.max(score, CONFIRMED_THREAT_SCORE);
         }
 
         // Prevent the final score from exceeding 100.
