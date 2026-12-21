@@ -1,0 +1,20 @@
+From: Benefit Pay <noreply@benefit.bh>
+To: user@example.com
+Subject: Nested multipart test
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer"
+
+--outer
+Content-Type: multipart/alternative; boundary="inner"
+
+--inner
+Content-Type: text/plain; charset=UTF-8
+
+Please visit http://nested-test-example.com/verify now.
+--inner
+Content-Type: text/html; charset=UTF-8
+
+<html><body><p>Please visit <a href="http://nested-test-example.com/verify">here</a></p></body></html>
+--inner--
+
+--outer--
