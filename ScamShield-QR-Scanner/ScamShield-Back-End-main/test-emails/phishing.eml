@@ -1,0 +1,11 @@
+From: PayPal Support <security@paypa1-verify.com>
+Reply-To: collect.data@gmail.com
+To: victim@example.com
+Subject: URGENT: Your account will be suspended
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+
+<html><body>
+<p>Your account has been limited. Verify your password and card number within 24 hours or it will be closed.</p>
+<p><a href="http://paypa1-verify.com/login">www.paypal.com/verify</a></p>
+</body></html>
