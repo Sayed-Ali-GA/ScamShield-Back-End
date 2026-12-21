@@ -173,57 +173,44 @@ public class ScannerController implements HttpHandler {
         sendJson(exchange, 200, gson.toJson(result));
     }
 
-    // Handles URL scanning requests.
-    private void handleURL(HttpExchange exchange) throws IOException {
+   // Handles URL scanning requests.
+private void handleURL(HttpExchange exchange) throws IOException {
 
-        // Read the JSON sent by the frontend.
-        byte[] requestBody = exchange.getRequestBody().readNBytes(
-                1024 * 1024 + 1);
+    // Read the JSON sent by the frontend.
+    byte[] requestBody = exchange.getRequestBody().readNBytes(
+            1024 * 1024 + 1);
 
-        // Reject requests larger than 1 MB.
-        if (requestBody.length > 1024 * 1024) {
-            sendJson(exchange, 413,
-                    "{\"error\":\"URL request is too large.\"}");
-            return;
-        }
-
-        // Convert the request body into a JSON object.
-        JsonObject request = JsonParser.parseString(
-                        new String(requestBody, StandardCharsets.UTF_8))
-                .getAsJsonObject();
-
-        // Extract the URL.
-        String url = request.has("url")
-                && !request.get("url").isJsonNull()
-                ? request.get("url").getAsString()
-                : null;
-
-        // Reject empty URLs.
-        if (url == null || url.isBlank()) {
-            sendJson(exchange, 400,
-                    "{\"error\":\"URL is required.\"}");
-            return;
-        }
-
-        // Create a JSON object to store the URL checking results.
-        JsonObject result = new JsonObject();
-
-        // Check the URL protocol.
-        result.addProperty(
-                "protocol",
-                urlScanner.testHttpProtocol(url));
-
-        // Check whether the domain is recognized.
-        result.addProperty(
-                "officialDomain",
-                urlScanner.testOfficialDomain(url));
-
-        // Include the submitted URL in the response.
-        result.addProperty("url", url);
-
-        // Return the URL checking results as JSON.
-        sendJson(exchange, 200, gson.toJson(result));
+    // Reject requests larger than 1 MB.
+    if (requestBody.length > 1024 * 1024) {
+        sendJson(exchange, 413,
+                "{\"error\":\"URL request is too large.\"}");
+        return;
     }
+
+    // Convert the request body into a JSON object.
+    JsonObject request = JsonParser.parseString(
+                    new String(requestBody, StandardCharsets.UTF_8))
+            .getAsJsonObject();
+
+    // Extract the URL.
+    String url = request.has("url")
+            && !request.get("url").isJsonNull()
+            ? request.get("url").getAsString()
+            : null;
+
+    // Reject empty URLs.
+    if (url == null || url.isBlank()) {
+        sendJson(exchange, 400,
+                "{\"error\":\"URL is required.\"}");
+        return;
+    }
+
+    // Perform the complete URL scan.
+    ScanResult result = urlScanner.scanURL(url);
+
+    // Return the complete scan result as JSON.
+    sendJson(exchange, 200, gson.toJson(result));
+}
 
     // Handles QR code image upload requests.
     private void handleQR(HttpExchange exchange) throws IOException {
