@@ -1,23 +1,21 @@
 
 package com.scamshield.controller;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-
-import com.scamshield.scanner.SMSScanner;
-import com.scamshield.scanner.EmailScanner;
-import com.scamshield.scanner.URLScanner;
-import com.scamshield.scanner.QRScanner;
-import com.scamshield.service.ScanResult;
-
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpHandler;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.scamshield.scanner.EmailScanner;
+import com.scamshield.scanner.QRScanner;
+import com.scamshield.scanner.SMSScanner;
+import com.scamshield.scanner.URLScanner;
+import com.scamshield.service.ScanResult;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
 
 // Handles requests coming from the frontend.
 public class ScannerController implements HttpHandler {
@@ -212,26 +210,58 @@ private void handleURL(HttpExchange exchange) throws IOException {
     sendJson(exchange, 200, gson.toJson(result));
 }
 
-    // Handles QR code image upload requests.
+   
+    // Handles QR image uploads and QR text from the camera.
     private void handleQR(HttpExchange exchange) throws IOException {
 
-        // Read the uploaded QR image.
-        byte[] qrImage = exchange.getRequestBody().readNBytes(
+        byte[] requestBody = exchange.getRequestBody().readNBytes(
                 5 * 1024 * 1024 + 1);
 
-        // Reject images larger than 5 MB.
-        if (qrImage.length > 5 * 1024 * 1024) {
+        if (requestBody.length > 5 * 1024 * 1024) {
             sendJson(exchange, 413,
-                    "{\"error\":\"QR image exceeds the 5 MB limit.\"}");
+                    "{\"error\":\"QR request exceeds the 5 MB limit.\"}");
             return;
         }
 
-        // Pass the image to the QR scanner.
-        ScanResult result = scanQR(qrImage);
+        if (requestBody.length == 0) {
+            sendJson(exchange, 400,
+                    "{\"error\":\"QR input is empty.\"}");
+            return;
+        }
 
-        // Return the scan result as JSON.
+        String contentType = exchange.getRequestHeaders()
+                .getFirst("Content-Type");
+
+        ScanResult result;
+
+        if (contentType != null
+                && contentType.toLowerCase().startsWith("application/json")) {
+
+            try {
+                JsonObject request = JsonParser.parseString(
+                        new String(requestBody, StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+
+                String text = request.has("text")
+                        && !request.get("text").isJsonNull()
+                        ? request.get("text").getAsString()
+                        : null;
+
+                result = qrScanner.scanQRTextResult(text);
+
+            } catch (RuntimeException e) {
+                sendJson(exchange, 400,
+                        "{\"error\":\"Invalid QR JSON request.\"}");
+                return;
+            }
+
+        } else {
+            result = scanQR(requestBody);
+        }
+
         sendJson(exchange, 200, gson.toJson(result));
     }
+
 
     // Sends an uploaded email file to the email scanner.
     public synchronized ScanResult scanEmail(byte[] emailFile) {

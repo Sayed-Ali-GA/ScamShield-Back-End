@@ -14,6 +14,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
+import com.scamshield.model.FindingSeverity;
+import com.scamshield.model.ScanFinding;
 
 import io.github.cdimascio.dotenv.Dotenv;
 public class GoogleSafeBrowsingService {
@@ -105,4 +107,32 @@ public class GoogleSafeBrowsingService {
             return "Error: " + ex.getMessage();
         }
     }
+
+    // Checks a URL and adds the verdict to the scan result.
+public static void addCheck(ScanResult result, String url, String source) {
+    GoogleSafeBrowsingService service;
+    try {
+        service = new GoogleSafeBrowsingService();
+    } catch (IllegalStateException e) {
+        result.addFinding(new ScanFinding(
+                "Safe Browsing unavailable",
+                "The link was not checked (API key missing): " + url,
+                FindingSeverity.INFORMATIONAL, source));
+        return;
+    }
+
+    String verdict = service.checkUrl(url);
+
+    if (verdict.startsWith("Unsafe:")) {
+        result.addFinding(new ScanFinding(
+                "Known malicious link",
+                "Google Safe Browsing flagged " + url + " (" + verdict + ")",
+                FindingSeverity.CRITICAL, source));
+    } else if (!verdict.startsWith("Safe:")) {
+        result.addFinding(new ScanFinding(
+                "Safe Browsing check failed",
+                verdict + " (" + url + ")",
+                FindingSeverity.INFORMATIONAL, source));
+    }
+}
 }

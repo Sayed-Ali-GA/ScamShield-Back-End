@@ -9,6 +9,7 @@ import com.scamshield.model.FindingSeverity;
 import com.scamshield.model.RiskAnalyzer;
 import com.scamshield.model.RiskAssessment;
 import com.scamshield.model.ScanFinding;
+import com.scamshield.service.GoogleSafeBrowsingService;
 import com.scamshield.service.ScanResult;
 
 public class SMSScanner {
@@ -71,6 +72,8 @@ public class SMSScanner {
 
             // Count this discovered URL.
             urlCount++;
+
+            GoogleSafeBrowsingService.addCheck(result, url, "SMSScanner");
 
             // Check the URL's protocol.
             String protocolResult =

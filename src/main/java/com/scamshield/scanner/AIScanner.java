@@ -146,7 +146,14 @@ public class AIScanner {
                 throw new AIScanException(describeHttpError(response.status(), response.body()));
             }
 
-            return parseFindings(response.body());
+            List<ScanFinding> found = parseFindings(response.body());
+                if (found.isEmpty()) {
+                    found.add(new ScanFinding(
+                            "AI analysis completed",
+                            "The AI found no scam signs in the wording.",
+                            FindingSeverity.INFORMATIONAL, SOURCE));
+                }
+            return found;
 
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
