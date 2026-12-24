@@ -1,9 +1,9 @@
-
 package com.scamshield.scanner;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -13,6 +13,14 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+import org.jsoup.Connection;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -26,6 +34,12 @@ import com.scamshield.service.ScanResult;
 // Tools for checking URLs.
 public class URLScanner {
 
+    // Limits for downloading a page.
+    private static final int PAGE_TIMEOUT_MS = 8000;
+    private static final int MAX_PAGE_BYTES = 500_000;
+    private static final int MAX_REDIRECTS = 4;
+    private static final int MAX_PAGE_TEXT = 2500;
+
     // Create an HttpClient instance with a timeout of 5 seconds and follow redirects.
     private final HttpClient client = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
@@ -34,6 +48,17 @@ public class URLScanner {
 
     // Google Safe Browsing service.
     private final GoogleSafeBrowsingService safeBrowsing = createSafeBrowsing();
+
+    // AI scanner (null = no AI check in scanURL).
+    private final AIScanner aiScanner;
+
+    public URLScanner() {
+        this(null);
+    }
+
+    public URLScanner(AIScanner aiScanner) {
+        this.aiScanner = aiScanner;
+    }
 
     // Create Google Safe Browsing service if the API key is available.
     private static GoogleSafeBrowsingService createSafeBrowsing() {
@@ -265,6 +290,13 @@ public class URLScanner {
             }
         }
 
+        // AI check of the page behind an unknown domain.
+        // analyzeLinks skips links that Safe Browsing already flagged.
+        if (aiScanner != null && domainResult.startsWith("Unknown Domain:")) {
+            aiScanner.analyzeLinks(List.of(scannedUrl), result.getFindings())
+                    .forEach(result::addFinding);
+        }
+
         // Calculate the final risk score.
         RiskAnalyzer riskAnalyzer = new RiskAnalyzer();
 
@@ -359,6 +391,108 @@ public class URLScanner {
         } catch (IllegalStateException ex) {
             return "JSON Structure Error: " + ex.getMessage();
         }
+    }
+
+    // Method 6
+    // Downloads the HTML of a link and summarizes it for the AI.
+    // JavaScript is never executed.
+    public String extractHtml(String url) throws IOException {
+        URI current = URI.create(cleanUrl(url));
+
+        // Redirects are followed by hand so every destination is checked.
+        for (int i = 0; i <= MAX_REDIRECTS; i++) {
+            ensurePublic(current);
+
+            Connection.Response response = Jsoup.connect(current.toString())
+                    .userAgent("Mozilla/5.0 (compatible; ScamShield/1.0)")
+                    .timeout(PAGE_TIMEOUT_MS)
+                    .maxBodySize(MAX_PAGE_BYTES)
+                    .followRedirects(false)
+                    .ignoreHttpErrors(true)
+                    .execute();
+
+            int status = response.statusCode();
+            String location = response.header("Location");
+
+            if (status >= 300 && status < 400 && location != null) {
+                current = current.resolve(location.trim());
+                continue;
+            }
+
+            if (status != 200) {
+                throw new IOException("HTTP " + status);
+            }
+
+            return summarizePage(url, current, response.parse());
+        }
+
+        throw new IOException("Too many redirects");
+    }
+
+    // SSRF protection: never let a scanned link reach our own machine or network.
+    private void ensurePublic(URI uri) throws IOException {
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        int port = uri.getPort();
+
+        if (host == null || scheme == null
+                || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+                || !(port == -1 || port == 80 || port == 443)) {
+            throw new IOException("Address not allowed");
+        }
+
+        for (InetAddress address : InetAddress.getAllByName(host)) {
+            byte[] b = address.getAddress();
+
+            boolean uniqueLocalV6 = address instanceof Inet6Address
+                    && (b[0] & 0xfe) == 0xfc;
+            boolean sharedV4 = b.length == 4
+                    && (b[0] & 0xff) == 100 && (b[1] & 0xc0) == 64;
+
+            if (address.isLoopbackAddress() || address.isAnyLocalAddress()
+                    || address.isLinkLocalAddress() || address.isSiteLocalAddress()
+                    || address.isMulticastAddress() || uniqueLocalV6 || sharedV4) {
+                throw new IOException("Private address blocked");
+            }
+        }
+    }
+
+    // Important signals come first so they survive the length limit.
+    private String summarizePage(String originalUrl, URI finalUrl, Document page) {
+        StringBuilder out = new StringBuilder();
+
+        out.append("Original URL: ").append(shorten(originalUrl, 200)).append('\n');
+        out.append("Final URL: ").append(shorten(finalUrl.toString(), 200)).append('\n');
+        out.append("Page title: ").append(shorten(page.title(), 150)).append('\n');
+        out.append("Password fields: ")
+           .append(page.select("input[type=password]").size()).append('\n');
+
+        int forms = 0;
+        for (Element form : page.select("form")) {
+            if (++forms > 3) {
+                break;
+            }
+            Set<String> fields = new LinkedHashSet<>();
+            for (Element input : form.select("input:not([type=hidden]), select, textarea")) {
+                fields.add(input.attr("type") + ":" + input.attr("name"));
+            }
+            out.append("Form sends to: ").append(shorten(form.attr("action"), 150))
+               .append(" | fields: ").append(shorten(fields.toString(), 200)).append('\n');
+        }
+
+        for (Element meta : page.select("meta[http-equiv=refresh]")) {
+            out.append("Auto redirect: ")
+               .append(shorten(meta.attr("content"), 150)).append('\n');
+        }
+
+        String text = page.body() == null ? "" : page.body().text();
+        out.append("Visible text: ").append(shorten(text, MAX_PAGE_TEXT));
+
+        return out.toString();
+    }
+
+    private static String shorten(String value, int max) {
+        return value.length() <= max ? value : value.substring(0, max);
     }
 
     // Clean a URL before scanning.

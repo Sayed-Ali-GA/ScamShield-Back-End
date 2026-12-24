@@ -1,4 +1,3 @@
-
 package com.scamshield.scanner;
 
 import java.awt.image.BufferedImage;
@@ -13,7 +12,6 @@ import com.google.zxing.RGBLuminanceSource;
 import com.google.zxing.ReaderException;
 import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
-import com.scamshield.model.RiskAssessment;
 import com.scamshield.model.ScanFinding;
 import com.scamshield.service.ScanResult;
 
@@ -21,6 +19,15 @@ public class QRScanner {
 
     private String url;
     private String errorMessage;
+    private final URLScanner urlScanner;
+
+    public QRScanner() {
+        this(new URLScanner());
+    }
+
+    public QRScanner(URLScanner urlScanner) {
+        this.urlScanner = urlScanner;
+    }
 
     // Reads a QR code from an image.
     public String scanQR(String imagePath) {
@@ -43,21 +50,12 @@ public class QRScanner {
 
             int width = image.getWidth();
             int height = image.getHeight();
+            int[] pixels = image.getRGB(0, 0, width, height, null, 0, width);
 
-            int[] pixels = image.getRGB(
-                    0, 0, width, height, null, 0, width);
+            RGBLuminanceSource source = new RGBLuminanceSource(width, height, pixels);
+            BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(source));
 
-            RGBLuminanceSource source =
-                    new RGBLuminanceSource(width, height, pixels);
-
-            BinaryBitmap bitmap =
-                    new BinaryBitmap(new HybridBinarizer(source));
-
-            String text = new QRCodeReader()
-                    .decode(bitmap)
-                    .getText();
-
-            url = validateUrl(text);
+            url = validateUrl(new QRCodeReader().decode(bitmap).getText());
 
         } catch (IOException e) {
             errorMessage = "Could not read the image file.";
@@ -84,25 +82,20 @@ public class QRScanner {
 
         // Add HTTPS when the QR code contains a domain without a protocol.
         if (!address.matches("(?i)^https?://.*")) {
-
-            // Reject unsupported protocols.
             if (address.contains("://")) {
                 errorMessage = "Only HTTP and HTTPS links are supported.";
                 return null;
             }
-
             address = "https://" + address;
         }
 
         try {
             URI link = URI.create(address);
-
             String scheme = link.getScheme();
 
             if (scheme == null
                     || (!scheme.equalsIgnoreCase("http")
                     && !scheme.equalsIgnoreCase("https"))) {
-
                 errorMessage = "Only HTTP and HTTPS links are supported.";
                 return null;
             }
@@ -112,7 +105,6 @@ public class QRScanner {
                     || link.getRawAuthority().endsWith(":")
                     || link.getPort() == 0
                     || link.getPort() > 65535) {
-
                 errorMessage = "Invalid web address.";
                 return null;
             }
@@ -154,17 +146,13 @@ public class QRScanner {
         }
 
         url = scannedUrl;
-
         return scanScannedUrl(scannedUrl);
     }
 
     // Uses URLScanner to perform the complete URL scan.
     private ScanResult scanScannedUrl(String scannedUrl) {
 
-        URLScanner urlScanner = new URLScanner();
-
         ScanResult urlResult = urlScanner.scanURL(scannedUrl);
-
         ScanResult result = new ScanResult("QR Code");
 
         if (!urlResult.isSuccessful()) {
@@ -172,17 +160,12 @@ public class QRScanner {
             return result;
         }
 
-        // Reuse all findings from URLScanner.
         for (ScanFinding finding : urlResult.getFindings()) {
             result.addFinding(finding);
         }
 
-        // Reuse the URL risk assessment.
-        RiskAssessment assessment = urlResult.getRiskAssessment();
-        result.setRiskAssessment(assessment);
-
+        result.setRiskAssessment(urlResult.getRiskAssessment());
         result.markSuccessful();
-
         return result;
     }
 

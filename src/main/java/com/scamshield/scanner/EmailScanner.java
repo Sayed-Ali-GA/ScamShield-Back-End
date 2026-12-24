@@ -1,9 +1,4 @@
 package com.scamshield.scanner;
-import com.scamshield.model.FindingSeverity;
-import com.scamshield.model.RiskAnalyzer;
-import com.scamshield.model.ScanFinding;
-import com.scamshield.service.GoogleSafeBrowsingService;
-import com.scamshield.service.ScanResult;
 
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -15,14 +10,6 @@ import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import java.util.logging.Logger;
-
-import jakarta.mail.Address;
-import jakarta.mail.MessagingException;
-import jakarta.mail.Session;
-import jakarta.mail.internet.InternetAddress;
-import jakarta.mail.internet.MimeMessage;
-import jakarta.mail.Multipart;
-import jakarta.mail.BodyPart;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -30,6 +17,20 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
+
+import com.scamshield.model.FindingSeverity;
+import com.scamshield.model.RiskAnalyzer;
+import com.scamshield.model.ScanFinding;
+import com.scamshield.service.GoogleSafeBrowsingService;
+import com.scamshield.service.ScanResult;
+
+import jakarta.mail.Address;
+import jakarta.mail.BodyPart;
+import jakarta.mail.MessagingException;
+import jakarta.mail.Multipart;
+import jakarta.mail.Session;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeMessage;
 
 public class EmailScanner {
 
@@ -70,15 +71,12 @@ public class EmailScanner {
         }
     }
 
-// Method 1 to test email loading from a file path.
+    // Method 1: load an email from a file path.
     public String testEmail(String filePath) {
-
         try {
-            Properties properties = new Properties();
-            Session session = Session.getDefaultInstance(properties);
-
+            Session session = Session.getDefaultInstance(new Properties());
             try (FileInputStream input = new FileInputStream(filePath)) {
-                    message = new MimeMessage(session, input);
+                message = new MimeMessage(session, input);
             }
             return "Email loaded successfully";
 
@@ -91,49 +89,41 @@ public class EmailScanner {
         return message == null;
     }
 
-    // Method 2 to test email sender *(from how?)* extraction from the loaded email.
+    // Method 2: sender.
     public String testEmailSender() {
-        try{
+        try {
             if (emailNotLoaded()) {
                 return "Email Sender Error: No email loaded";
             }
-
             Address[] senders = message.getFrom();
             if (senders == null || senders.length == 0) {
                 return "Email Sender Error: No sender found";
-            }   
+            }
             return "Email sender: " + senders[0].toString();
 
-        }catch (MessagingException e) {
+        } catch (MessagingException e) {
             return "Email Scanner Error: " + e.getMessage();
-         }
+        }
     }
 
-
-    // Method 3 to test email reply-to extraction from the loaded email.
-    public String testReplyToHow()   {
-
+    // Method 3: reply-to.
+    public String testReplyToHow() {
         try {
-            //  To be sure that the email is loaded before attempting to extract the reply-to address.
-                if (emailNotLoaded()) {
+            if (emailNotLoaded()) {
                 return "Email Reply-To Error: No email loaded";
             }
-
             Address[] replyTo = message.getReplyTo();
-
             if (replyTo == null || replyTo.length == 0) {
                 return "Email Reply-To Error: No reply-to address found";
             }
             return replyTo[0].toString();
 
-        }catch (MessagingException e) {
+        } catch (MessagingException e) {
             return "Reply To How Error: " + e.getMessage();
-         }
+        }
     }
 
-    
-    
-    // Method 4 to extract email content from the loaded email.
+    // Method 4: extract the text and HTML content.
     private String extractEmailContent(Object content) throws MessagingException, IOException {
         StringBuilder emailContent = new StringBuilder();
 
@@ -141,17 +131,13 @@ public class EmailScanner {
             emailContent.append(text);
 
         } else if (content instanceof Multipart multipart) {
-
             for (int i = 0; i < multipart.getCount(); i++) {
                 BodyPart bodyPart = multipart.getBodyPart(i);
 
-                if (bodyPart.isMimeType("text/plain") ||
-                        bodyPart.isMimeType("text/html") ||
-                        bodyPart.isMimeType("multipart/*")) {
-
-                    emailContent.append(
-                            extractEmailContent(bodyPart.getContent())
-                    );
+                if (bodyPart.isMimeType("text/plain")
+                        || bodyPart.isMimeType("text/html")
+                        || bodyPart.isMimeType("multipart/*")) {
+                    emailContent.append(extractEmailContent(bodyPart.getContent()));
                 }
             }
         }
@@ -159,65 +145,45 @@ public class EmailScanner {
         return emailContent.toString();
     }
 
-// Method 5 to test email content extraction from the loaded email.
-    public String testEmailContent(){
-
+    // Method 5: subject and content.
+    public String testEmailContent() {
         try {
             if (emailNotLoaded()) {
                 return "Email Content Error: No email loaded";
             }
+            return "Subject: " + message.getSubject() + "\n\n"
+                    + extractEmailContent(message.getContent());
 
-            String subject = message.getSubject();
-            String emailContent = extractEmailContent(message.getContent());
-
-            return "Subject: " + subject + "\n\n" + emailContent;
-        }catch (MessagingException | IOException e) {
+        } catch (MessagingException | IOException e) {
             return "Email Content Error: " + e.getMessage();
-         }
+        }
     }
 
-
-    // Method 6 to test email URLs extraction from the loaded email.
+    // Method 6: URLs report.
     public String testEmailUrls() {
         try {
             if (emailNotLoaded()) {
                 return "Email URLs Error: No email loaded";
             }
 
-            String emailContent = extractEmailContent(message.getContent());
-
-            Pattern pattern = Pattern.compile(
-                "(https?://[^\\s<>\"']+)",
-                Pattern.CASE_INSENSITIVE
-            );
-
-            Matcher matcher = pattern.matcher(emailContent);
+            Matcher matcher = URL_PATTERN.matcher(extractEmailContent(message.getContent()));
             StringBuilder result = new StringBuilder();
             int count = 0;
 
             while (matcher.find()) {
-
                 String url = matcher.group();
                 count++;
 
-                result.append("\nURL ").append(count)
-                    .append(": ").append(url).append("\n");
-
-                result.append("URL Status: ")
-                    .append(urlScanner.testUrl(url)).append("\n");
-
-                result.append("Protocol: ")
-                    .append(urlScanner.testHttpProtocol(url)).append("\n");
-
+                result.append("\nURL ").append(count).append(": ").append(url).append("\n");
+                result.append("URL Status: ").append(urlScanner.testUrl(url)).append("\n");
+                result.append("Protocol: ").append(urlScanner.testHttpProtocol(url)).append("\n");
                 result.append("Official Domain: ")
-                    .append(urlScanner.testOfficialDomain(url)).append("\n");
-
+                        .append(urlScanner.testOfficialDomain(url)).append("\n");
                 result.append("Google Safe Browsing: ")
                         .append(safeBrowsing == null
                                 ? "Skipped: API key missing"
                                 : safeBrowsing.checkUrl(url))
                         .append("\n");
-
                 result.append("-------------------------\n");
             }
 
@@ -228,46 +194,7 @@ public class EmailScanner {
         }
     }
 
-
-    // Method 8 to analyze the email wording using AI.
-    public String testEmailAI() {
-        try {
-            if (emailNotLoaded()) {
-                return "Email AI Error: No email loaded";
-            }
-
-            if (!aiScanner.isAvailable()) {
-                return "AI scan skipped: AI_API_KEY or AI_MODEL is missing";
-            }
-
-            String subject = message.getSubject();
-            String body = extractEmailContent(message.getContent());
-
-            // Remove HTML tags so the AI reads clean text and the 4000-character limit isn't wasted.
-            String cleanBody = Jsoup.parse(body).text();
-
-            List<ScanFinding> findings =
-                    aiScanner.analyze("Subject: " + subject + "\n\n" + cleanBody);
-
-            if (findings.isEmpty()) {
-                return "AI found nothing suspicious";
-            }
-
-            StringBuilder result = new StringBuilder();
-            for (ScanFinding f : findings) {
-                result.append(f.getSeverity()).append(" - ")
-                      .append(f.getTitle()).append("\n")
-                      .append(f.getDescription()).append("\n\n");
-            }
-            return result.toString();
-
-        } catch (MessagingException | IOException e) {
-            return "Email AI Error: " + e.getMessage();
-        }
-    }
-
-
-// Method 7 to test email links extraction from the loaded email.
+    // Method 7: links report.
     public String testEmailLinks() {
         try {
             if (emailNotLoaded()) {
@@ -275,7 +202,6 @@ public class EmailScanner {
             }
 
             String html = extractEmailHTML(message.getContent());
-
             if (html.isEmpty()) {
                 return "No HTML content found";
             }
@@ -285,25 +211,48 @@ public class EmailScanner {
             StringBuilder result = new StringBuilder();
 
             for (Element link : links) {
-                result.append("Visible Text: ")
-                    .append(link.text())
-                    .append("\n");
-
-                result.append("Actual URL: ")
-                    .append(link.attr("href"))
-                    .append("\n\n");
+                result.append("Visible Text: ").append(link.text()).append("\n");
+                result.append("Actual URL: ").append(link.attr("href")).append("\n\n");
             }
             return result.isEmpty() ? "No links found" : result.toString();
 
         } catch (MessagingException | IOException e) {
             return "Email Links Error: " + e.getMessage();
-         }
+        }
     }
 
-    // ------------------------------------------------------------------
-    // Full email scan (same pattern as SMSScanner.scanSMS)
-    // ------------------------------------------------------------------
+    // Method 8: AI analysis of the wording.
+    public String testEmailAI() {
+        try {
+            if (emailNotLoaded()) {
+                return "Email AI Error: No email loaded";
+            }
+            if (!aiScanner.isAvailable()) {
+                return "AI scan skipped: AI_API_KEY or AI_MODEL is missing";
+            }
 
+            String body = extractEmailContent(message.getContent());
+            List<ScanFinding> findings = aiScanner.analyze(
+                    "Subject: " + message.getSubject() + "\n\n" + Jsoup.parse(body).text());
+
+            if (findings.isEmpty()) {
+                return "AI found nothing suspicious";
+            }
+
+            StringBuilder result = new StringBuilder();
+            for (ScanFinding f : findings) {
+                result.append(f.getSeverity()).append(" - ")
+                        .append(f.getTitle()).append("\n")
+                        .append(f.getDescription()).append("\n\n");
+            }
+            return result.toString();
+
+        } catch (MessagingException | IOException e) {
+            return "Email AI Error: " + e.getMessage();
+        }
+    }
+
+    // Full email scan.
     public ScanResult scanEmail() {
 
         ScanResult result = new ScanResult("EMAIL");
@@ -322,11 +271,8 @@ public class EmailScanner {
             checkLinkMismatch(result);
             checkUrls(result, rawContent);
 
-            // AI analysis of the wording. If unavailable, an INFORMATIONAL finding is returned.
-            for (ScanFinding aiFinding
-                    : aiScanner.analyze("Subject: " + subject + "\n\n" + cleanBody)) {
-                result.addFinding(aiFinding);
-            }
+            aiScanner.analyze("Subject: " + subject + "\n\n" + cleanBody)
+                    .forEach(result::addFinding);
 
             result.setRiskAssessment(riskAnalyzer.analyze(result.getFindings()));
             result.markSuccessful();
@@ -338,7 +284,7 @@ public class EmailScanner {
         return result;
     }
 
-    // Sender checks: missing sender, or replies redirected to another domain.
+    // Missing sender, or replies redirected to another domain.
     private void checkSender(ScanResult result) throws MessagingException {
 
         String fromDomain = domainOf(message.getFrom());
@@ -361,7 +307,7 @@ public class EmailScanner {
         }
     }
 
-    // Classic phishing trick: the link shows one address but opens another.
+    // The link shows one address but opens another.
     private void checkLinkMismatch(ScanResult result) throws MessagingException, IOException {
 
         String html = extractEmailHTML(message.getContent());
@@ -399,8 +345,7 @@ public class EmailScanner {
         }
     }
 
-    // URL checks: protocol, official domain, and Google Safe Browsing (if configured).
-    // Note: we do NOT visit the links (testUrl) to avoid contacting malicious servers.
+    // Protocol, official domain, Safe Browsing, then AI check of unknown links.
     private void checkUrls(ScanResult result, String content) {
 
         Set<String> urls = new LinkedHashSet<>();
@@ -425,6 +370,8 @@ public class EmailScanner {
                     FindingSeverity.INFORMATIONAL, SOURCE));
         }
 
+        Set<String> unknownUrls = new LinkedHashSet<>();
+
         for (String url : urls) {
 
             if (urlScanner.testHttpProtocol(url).equals("HTTP - Not Secure")) {
@@ -442,6 +389,7 @@ public class EmailScanner {
                         domainResult + " (" + url + ")",
                         FindingSeverity.INFORMATIONAL, SOURCE));
             } else if (domainResult.startsWith("Unknown Domain:")) {
+                unknownUrls.add(url);
                 result.addFinding(new ScanFinding(
                         "Unrecognized domain",
                         domainResult,
@@ -464,6 +412,9 @@ public class EmailScanner {
                 }
             }
         }
+
+        aiScanner.analyzeLinks(unknownUrls, result.getFindings())
+                .forEach(result::addFinding);
     }
 
     // ---- helpers ----
@@ -501,33 +452,29 @@ public class EmailScanner {
         return a.equals(b) || a.endsWith("." + b) || b.endsWith("." + a);
     }
 
-        private String extractEmailHTML(Object content)
-            throws MessagingException, IOException {
+    private String extractEmailHTML(Object content) throws MessagingException, IOException {
 
-            if (content instanceof String text) {
+        if (content instanceof String text) {
+            if (text.contains("<html") || text.contains("<body")) {
+                return text;
+            }
 
-                if (text.contains("<html") || text.contains("<body")) {
-                    return text;
+        } else if (content instanceof Multipart multipart) {
+            for (int i = 0; i < multipart.getCount(); i++) {
+                BodyPart bodyPart = multipart.getBodyPart(i);
+
+                if (bodyPart.isMimeType("text/html")) {
+                    return bodyPart.getContent().toString();
                 }
 
-            } else if (content instanceof Multipart multipart) {
-
-                for (int i = 0; i < multipart.getCount(); i++) {
-                    BodyPart bodyPart = multipart.getBodyPart(i);
-
-                    if (bodyPart.isMimeType("text/html")) {
-                        return bodyPart.getContent().toString();
-                    }
-
-                    if (bodyPart.isMimeType("multipart/*")) {
-                        String html = extractEmailHTML(bodyPart.getContent());
-                        if (!html.isEmpty()) {
-                            return html;
-                        }
+                if (bodyPart.isMimeType("multipart/*")) {
+                    String html = extractEmailHTML(bodyPart.getContent());
+                    if (!html.isEmpty()) {
+                        return html;
                     }
                 }
             }
-            return "";
+        }
+        return "";
     }
-
 }
