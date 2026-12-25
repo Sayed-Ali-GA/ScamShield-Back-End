@@ -1,3 +1,4 @@
+
 package com.scamshield;
 
 import java.io.IOException;
@@ -11,12 +12,10 @@ import com.scamshield.scanner.SMSScanner;
 import com.scamshield.scanner.URLScanner;
 import com.sun.net.httpserver.HttpServer;
 
-// Starts the ScamShield API server.
 public class ApiServer {
 
     public static void main(String[] args) throws IOException {
 
-        // One AI scanner shared by all scanners.
         AIScanner aiScanner = new AIScanner();
 
         SMSScanner smsScanner = new SMSScanner(aiScanner);
@@ -31,12 +30,21 @@ public class ApiServer {
                 qrScanner
         );
 
-        // Create the HTTP server on port 8080.
-        HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
+        int port = Integer.parseInt(
+                System.getenv().getOrDefault("PORT", "8080")
+        );
+
+        HttpServer server = HttpServer.create(
+                new InetSocketAddress("0.0.0.0", port), 0
+        );
+
         server.createContext("/api", controller);
         server.start();
 
         System.out.println("ScamShield API is running!");
-        System.out.println("Server address: http://localhost:8080");
+        System.out.println("Server port: " + port);
     }
 }
+
+
+// ** Run: ** java -jar target/ScamShield-Back-End-1.0-SNAPSHOT.jar
