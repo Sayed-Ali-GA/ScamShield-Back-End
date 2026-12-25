@@ -52,15 +52,27 @@ public class ScannerController implements HttpHandler {
     @Override
     public void handle(HttpExchange exchange) throws IOException {
 
-        // Allow the React development server to communicate with this API.
-        exchange.getResponseHeaders().set(
-                "Access-Control-Allow-Origin", "http://localhost:5173");
+// Allow requests from the deployed frontend.
+        String frontendUrl = System.getenv().getOrDefault(
+                "FRONTEND_URL",
+                "http://localhost:5173"
+        );
 
         exchange.getResponseHeaders().set(
-                "Access-Control-Allow-Methods", "POST, OPTIONS");
+                "Access-Control-Allow-Origin", frontendUrl
+        );
 
         exchange.getResponseHeaders().set(
-                "Access-Control-Allow-Headers", "Content-Type");
+                "Access-Control-Allow-Methods", "POST, OPTIONS"
+        );
+
+        exchange.getResponseHeaders().set(
+                "Access-Control-Allow-Headers", "Content-Type"
+        );
+
+        exchange.getResponseHeaders().set(
+                "Vary", "Origin"
+        );
 
         // Handle the browser's CORS preflight request.
         if (exchange.getRequestMethod().equalsIgnoreCase("OPTIONS")) {
